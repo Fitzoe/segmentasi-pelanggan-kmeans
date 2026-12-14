@@ -2,16 +2,114 @@ import streamlit as st
 import numpy as np
 import pandas as pd
 import joblib
-import matplotlib.pyplot as plt
+import plotly.graph_objects as go
 
-# Konfigurasi Halaman
+# 1. Page Configuration
 st.set_page_config(
-    page_title="Segmentasi Pelanggan Ritel | K-Means",
-    page_icon="🛍️",
-    layout="wide"
+    page_title="Customer Segmentation Engine",
+    layout="wide",
+    initial_sidebar_state="expanded"
 )
 
-# Load Model & Scaler hasil training Google Colab
+# 2. Custom Minimalist Dashboard CSS
+st.markdown("""
+<style>
+    .block-container {
+        padding-top: 2rem;
+        padding-bottom: 2rem;
+        max-width: 1280px;
+    }
+    .header-box {
+        border-bottom: 1px solid rgba(128, 128, 128, 0.25);
+        padding-bottom: 1rem;
+        margin-bottom: 1.5rem;
+    }
+    .header-title {
+        font-size: 1.85rem;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        margin: 0;
+    }
+    .header-sub {
+        font-size: 0.92rem;
+        opacity: 0.72;
+        margin-top: 0.35rem;
+    }
+    .badge-row {
+        display: flex;
+        gap: 0.5rem;
+        margin-top: 0.75rem;
+        flex-wrap: wrap;
+    }
+    .tech-badge {
+        font-size: 0.75rem;
+        font-weight: 500;
+        padding: 0.22rem 0.65rem;
+        border-radius: 999px;
+        border: 1px solid rgba(128, 128, 128, 0.35);
+        background: rgba(128, 128, 128, 0.08);
+    }
+    .kpi-card {
+        border: 1px solid rgba(128, 128, 128, 0.25);
+        border-radius: 10px;
+        padding: 1rem 1.15rem;
+        background: rgba(128, 128, 128, 0.04);
+        height: 100%;
+    }
+    .kpi-label {
+        font-size: 0.78rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        opacity: 0.65;
+        margin-bottom: 0.3rem;
+    }
+    .kpi-value {
+        font-size: 1.35rem;
+        font-weight: 700;
+        line-height: 1.25;
+    }
+    .kpi-note {
+        font-size: 0.8rem;
+        opacity: 0.7;
+        margin-top: 0.25rem;
+    }
+    .detail-panel {
+        border: 1px solid rgba(128, 128, 128, 0.25);
+        border-radius: 10px;
+        padding: 1.25rem;
+        background: rgba(128, 128, 128, 0.04);
+    }
+    .section-kicker {
+        font-size: 0.74rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        opacity: 0.6;
+        margin-bottom: 0.25rem;
+    }
+    .segment-heading {
+        font-size: 1.25rem;
+        font-weight: 700;
+        margin-bottom: 0.75rem;
+    }
+    .action-box {
+        border-left: 3px solid #2563EB;
+        padding: 0.75rem 1rem;
+        background: rgba(37, 99, 235, 0.08);
+        border-radius: 0 8px 8px 0;
+        margin-top: 1rem;
+        font-size: 0.9rem;
+        line-height: 1.5;
+    }
+    div.stButton > button {
+        width: 100%;
+        border-radius: 8px;
+        font-weight: 600;
+    }
+</style>
+""", unsafe_allow_html=True)
+
+# 3. Load Trained Model & Scaler
 @st.cache_resource
 def load_assets():
     model = joblib.load("kmeans_model.pkl")
@@ -19,129 +117,328 @@ def load_assets():
     return model, scaler
 
 model, scaler = load_assets()
+centroids_orig = scaler.inverse_transform(model.cluster_centers_)
 
-# Pemetaan 5 Segmen berdasarkan Centroid Model K-Means (K=5)
-SEGMENT_INFO = {
+# 4. Business Segment Metadata (Aligned with K=5 Centroids)
+SEGMENTS = {
     0: {
-        "nama": "Klaster 0 — Pelanggan Selektif (High Income, Low Spending)",
-        "karakter": "Memiliki daya beli sangat tinggi (rata-rata pendapatan ~$161.274/tahun), namun frekuensi dan nilai belanjanya masih rendah (skor rata-rata 23,05).",
-        "strategi": "Berikan promo bundling eksklusif, penawaran produk premium/edisi terbatas, serta edukasi katalog produk baru untuk meningkatkan minat belanja.",
-        "warna": "#3B82F6"
+        "code": "Cluster 0",
+        "title": "Selective / High-Capacity",
+        "tag": "High Income · Low Spend",
+        "color": "#3B82F6",
+        "behavior": "High annual purchasing capacity (~$161.3K avg) paired with restrained mall expenditure (23.05 score). Tends to buy selectively rather than browsing.",
+        "strategy": "Deploy curated premium bundles, private catalog previews, and high-ticket concierge offers to convert untapped spending power.",
+        "kpi": "Average Order Value (AOV)"
     },
     1: {
-        "nama": "Klaster 1 — Pelanggan Impulsif / Pemburu Diskon (Low Income, High Spending)",
-        "karakter": "Pendapatan tahunan tergolong rendah-menengah (rata-rata ~$59.289/tahun), tetapi sangat aktif berbelanja (skor rata-rata 78,50).",
-        "strategi": "Targetkan kampanye Flash Sale, voucher diskon musiman, promo beli 1 gratis 1, dan penawaran harga spesial.",
-        "warna": "#F59E0B"
+        "code": "Cluster 1",
+        "title": "Impulsive / Promo-Driven",
+        "tag": "Low Income · High Spend",
+        "color": "#F59E0B",
+        "behavior": "Modest annual income (~$59.3K avg) combined with high shopping frequency and responsiveness (78.50 score).",
+        "strategy": "Target with time-limited flash sales, BOGO promotions, seasonal markdowns, and gamified app vouchers.",
+        "kpi": "Campaign Conversion Rate"
     },
     2: {
-        "nama": "Klaster 2 — Pelanggan Reguler (Medium Income, Medium Spending)",
-        "karakter": "Memiliki pendapatan menengah (rata-rata ~$108.436/tahun) dengan tingkat belanja yang stabil dan seimbang (skor rata-rata 50,30).",
-        "strategi": "Pertahankan retensi melalui program poin belanja rutin, diskon akhir pekan, dan rekomendasi produk harian.",
-        "warna": "#10B981"
+        "code": "Cluster 2",
+        "title": "Core / Balanced Regulars",
+        "tag": "Mid Income · Mid Spend",
+        "color": "#10B981",
+        "behavior": "Consistent middle-tier income (~$108.4K avg) and steady spending habits (50.30 score). Forms the stable baseline revenue group.",
+        "strategy": "Maintain retention via tiered loyalty points, weekend cashback rewards, and cross-category product recommendations.",
+        "kpi": "Repeat Purchase Frequency"
     },
     3: {
-        "nama": "Klaster 3 — Pelanggan VIP / Loyal (High Income, High Spending)",
-        "karakter": "Segmen paling bernilai dengan pendapatan tinggi (rata-rata ~$160.480/tahun) sekaligus tingkat belanja sangat tinggi (skor rata-rata 77,79).",
-        "strategi": "Prioritaskan untuk program VIP Membership, akses awal peluncuran produk baru, hadiah loyalitas eksklusif, dan layanan personal.",
-        "warna": "#8B5CF6"
+        "code": "Cluster 3",
+        "title": "VIP / High-Value Loyalists",
+        "tag": "High Income · High Spend",
+        "color": "#8B5CF6",
+        "behavior": "Top-tier revenue contributors combining high annual income (~$160.5K avg) with aggressive spending scores (77.79 avg).",
+        "strategy": "Prioritize VIP membership perks, early access to new collections, complimentary express services, and dedicated loyalty rewards.",
+        "kpi": "Customer Lifetime Value (CLV)"
     },
     4: {
-        "nama": "Klaster 4 — Pelanggan Hemat (Low Income, Low Spending)",
-        "karakter": "Pendapatan tahunan rendah-menengah (rata-rata ~$59.434/tahun) dan sangat berhati-hati dalam pengeluaran (skor rata-rata 22,51).",
-        "strategi": "Tawarkan voucher cashback, diskon produk kebutuhan pokok, dan paket hemat ekonomis.",
-        "warna": "#6B7280"
+        "code": "Cluster 4",
+        "title": "Conservative / Budget-Focused",
+        "tag": "Low Income · Low Spend",
+        "color": "#64748B",
+        "behavior": "Price-sensitive segment with lower annual income (~$59.4K avg) and minimal discretionary mall spending (22.51 score).",
+        "strategy": "Focus on essential value packs, entry-level discounts, and low-threshold cashback incentives.",
+        "kpi": "Customer Acquisition Cost (CAC)"
     }
 }
 
-# Header Aplikasi
-st.title("🛍️ Sistem Segmentasi Pelanggan Ritel (K-Means Clustering)")
-st.markdown(
-    "Aplikasi berbasis Machine Learning untuk mengelompokkan profil pelanggan dan menentukan strategi promosi yang tepat sasaran."
-)
-st.divider()
+# 5. Top Header
+st.markdown("""
+<div class="header-box">
+    <div class="header-title">Retail Customer Segmentation Dashboard</div>
+    <div class="header-sub">Unsupervised K-Means clustering engine for customer profiling and targeted marketing allocation.</div>
+    <div class="badge-row">
+        <span class="tech-badge">Algorithm: K-Means (K = 5)</span>
+        <span class="tech-badge">Init: k-means++</span>
+        <span class="tech-badge">Scaler: StandardScaler</span>
+        <span class="tech-badge">Training Split: 80% (n = 12,063)</span>
+    </div>
+</div>
+""", unsafe_allow_html=True)
 
-# Sidebar Input Data Pelanggan
-st.sidebar.header("📋 Input Profil Pelanggan Baru")
-nama_pelanggan = st.sidebar.text_input("Nama / ID Pelanggan (Opsional)", value="Pelanggan-001")
-usia = st.sidebar.number_input("Usia (Tahun)", min_value=18, max_value=90, value=32)
-annual_income = st.sidebar.slider(
-    "Pendapatan Tahunan / Annual Income ($)",
-    min_value=15000, max_value=200000, value=120000, step=1000
-)
-spending_score = st.sidebar.slider(
-    "Skor Belanja / Spending Score (1 - 100)",
-    min_value=1, max_value=100, value=75, step=1
-)
+# 6. Sidebar Controls
+with st.sidebar:
+    st.subheader("Customer Parameters")
+    st.caption("Adjust financial and behavioral metrics to classify a customer profile.")
 
-prediksi_btn = st.sidebar.button("🔍 Prediksi Segmen Pelanggan", type="primary", use_container_width=True)
-
-# Proses Prediksi
-input_data = np.array([[annual_income, spending_score]])
-input_scaled = scaler.transform(input_data)
-cluster_pred = int(model.predict(input_scaled)[0])
-hasil = SEGMENT_INFO[cluster_pred]
-
-# Tampilan Utama (2 Kolom)
-col1, col2 = st.columns([1.2, 1])
-
-with col1:
-    st.subheader("🎯 Hasil Analisis Segmentasi")
-    st.info(f"**Subjek:** {nama_pelanggan} (Usia: {usia} tahun) | **Pendapatan:** ${annual_income:,} | **Skor Belanja:** {spending_score}/100")
-
-    st.markdown(f"### {hasil['nama']}")
-    st.markdown(f"**Karakteristik Segmen:**\n{hasil['karakter']}")
-    st.success(f"**💡 Rekomendasi Strategi Promosi:**\n\n{hasil['strategi']}")
-
-    # Tabel Referensi 5 Centroid
-    with st.expander("📊 Lihat Tabel Referensi Pusat 5 Klaster (Centroids)"):
-        centroids_orig = scaler.inverse_transform(model.cluster_centers_)
-        ref_df = pd.DataFrame({
-            "Klaster": [f"Klaster {i}" for i in range(5)],
-            "Kategori Segmen": [
-                "Pelanggan Selektif",
-                "Pelanggan Impulsif",
-                "Pelanggan Reguler",
-                "Pelanggan VIP / Loyal",
-                "Pelanggan Hemat"
-            ],
-            "Rata-rata Income ($)": [f"${c[0]:,.2f}" for c in centroids_orig],
-            "Rata-rata Spending Score": [round(c[1], 2) for c in centroids_orig]
-        })
-        st.dataframe(ref_df, use_container_width=True, hide_index=True)
-
-with col2:
-    st.subheader("📍 Posisi Pelanggan pada Peta Klaster")
-    centroids_orig = scaler.inverse_transform(model.cluster_centers_)
-
-    fig, ax = plt.subplots(figsize=(7, 5))
-    colors = ["#3B82F6", "#F59E0B", "#10B981", "#8B5CF6", "#6B7280"]
-    labels = [
-        "Klaster 0 (Selektif)",
-        "Klaster 1 (Impulsif)",
-        "Klaster 2 (Reguler)",
-        "Klaster 3 (VIP)",
-        "Klaster 4 (Hemat)"
-    ]
-
-    for i in range(5):
-        ax.scatter(
-            centroids_orig[i, 0], centroids_orig[i, 1],
-            c=colors[i], s=260, marker="o", alpha=0.85, edgecolors="black", label=labels[i]
-        )
-
-    # Titik Posisi Pelanggan Input
-    ax.scatter(
-        annual_income, spending_score,
-        c="red", s=320, marker="*", edgecolors="black", linewidth=1.2,
-        label=f"Input ({nama_pelanggan})", zorder=5
+    customer_id = st.text_input("Customer Reference ID", value="CUST-1042")
+    annual_income = st.slider(
+        "Annual Income (USD)",
+        min_value=15000,
+        max_value=200000,
+        value=120000,
+        step=1000,
+        format="$%d"
+    )
+    spending_score = st.slider(
+        "Spending Score (1 - 100)",
+        min_value=1,
+        max_value=100,
+        value=75,
+        step=1
     )
 
-    ax.set_xlim(10000, 210000)
-    ax.set_ylim(0, 105)
-    ax.set_xlabel("Annual Income ($)")
-    ax.set_ylabel("Spending Score (1 - 100)")
-    ax.set_title("Pemetaan Input Pelanggan terhadap 5 Pusat Segmen")
-    ax.grid(True, linestyle="--", alpha=0.4)
-    ax.legend(loc="upper left", fontsize=8)
-    st.pyplot(fig)
+    st.markdown("---")
+    st.caption("Quick Presets")
+    col_p1, col_p2 = st.columns(2)
+    if col_p1.button("Sample VIP"):
+        st.session_state["preset_inc"] = 165000
+        st.session_state["preset_spd"] = 82
+        st.rerun()
+    if col_p2.button("Sample Budget"):
+        st.session_state["preset_inc"] = 48000
+        st.session_state["preset_spd"] = 20
+        st.rerun()
+
+if "preset_inc" in st.session_state:
+    annual_income = st.session_state.pop("preset_inc")
+if "preset_spd" in st.session_state:
+    spending_score = st.session_state.pop("preset_spd")
+
+# 7. Inference Calculation
+input_array = np.array([[annual_income, spending_score]])
+input_scaled = scaler.transform(input_array)
+pred_cluster = int(model.predict(input_scaled)[0])
+distances = model.transform(input_scaled)[0]
+nearest_dist = float(distances[pred_cluster])
+seg = SEGMENTS[pred_cluster]
+
+# 8. Main Navigation Tabs
+tab_single, tab_batch, tab_ref = st.tabs([
+    "Single Customer Analysis",
+    "Batch CSV Scoring",
+    "Cluster Centroids"
+])
+
+with tab_single:
+    # KPI Summary Row
+    k1, k2, k3, k4 = st.columns(4)
+    with k1:
+        st.markdown(f"""
+        <div class="kpi-card">
+            <div class="kpi-label">Assigned Segment</div>
+            <div class="kpi-value" style="color: {seg['color']};">{seg['code']}</div>
+            <div class="kpi-note">{seg['title']}</div>
+        </div>
+        """, unsafe_allow_html=True)
+    with k2:
+        st.markdown(f"""
+        <div class="kpi-card">
+            <div class="kpi-label">Annual Income</div>
+            <div class="kpi-value">${annual_income:,.0f}</div>
+            <div class="kpi-note">Centroid: ${centroids_orig[pred_cluster, 0]:,.0f}</div>
+        </div>
+        """, unsafe_allow_html=True)
+    with k3:
+        st.markdown(f"""
+        <div class="kpi-card">
+            <div class="kpi-label">Spending Score</div>
+            <div class="kpi-value">{spending_score} / 100</div>
+            <div class="kpi-note">Centroid: {centroids_orig[pred_cluster, 1]:.1f} / 100</div>
+        </div>
+        """, unsafe_allow_html=True)
+    with k4:
+        st.markdown(f"""
+        <div class="kpi-card">
+            <div class="kpi-label">Centroid Distance</div>
+            <div class="kpi-value">{nearest_dist:.3f}</div>
+            <div class="kpi-note">Standardized Euclidean</div>
+        </div>
+        """, unsafe_allow_html=True)
+
+    st.markdown("<div style='height: 1.25rem;'></div>", unsafe_allow_html=True)
+
+    # Visualization + Actionable Profile
+    col_chart, col_info = st.columns([1.35, 1], gap="large")
+
+    with col_chart:
+        fig = go.Figure()
+
+        # Plot 5 Cluster Centroids + Subtle Halo Rings
+        for i in range(5):
+            s_info = SEGMENTS[i]
+            cx, cy = centroids_orig[i, 0], centroids_orig[i, 1]
+
+            # Outer subtle zone marker
+            fig.add_trace(go.Scatter(
+                x=[cx],
+                y=[cy],
+                mode="markers",
+                marker=dict(
+                    size=52,
+                    color=s_info["color"],
+                    opacity=0.14,
+                    line=dict(width=1, color=s_info["color"])
+                ),
+                showlegend=False,
+                hoverinfo="skip"
+            ))
+
+            # Center centroid point
+            fig.add_trace(go.Scatter(
+                x=[cx],
+                y=[cy],
+                mode="markers+text",
+                name=f"C{i}: {s_info['title'].split('/')[0].strip()}",
+                text=[f"C{i}"],
+                textposition="middle center",
+                textfont=dict(color="white", size=10, family="sans-serif"),
+                marker=dict(
+                    size=22,
+                    color=s_info["color"],
+                    line=dict(width=1.5, color="white")
+                ),
+                hovertemplate=(
+                    f"<b>Cluster {i} — {s_info['title']}</b><br>"
+                    f"Centroid Income: ${cx:,.2f}<br>"
+                    f"Centroid Spending: {cy:.2f}<extra></extra>"
+                )
+            ))
+
+        # Plot Queried Customer
+        fig.add_trace(go.Scatter(
+            x=[annual_income],
+            y=[spending_score],
+            mode="markers",
+            name=f"Target ({customer_id})",
+            marker=dict(
+                size=16,
+                color="#EF4444",
+                symbol="diamond",
+                line=dict(width=2, color="white")
+            ),
+            hovertemplate=(
+                f"<b>{customer_id}</b><br>"
+                f"Annual Income: ${annual_income:,.0f}<br>"
+                f"Spending Score: {spending_score}<br>"
+                f"Assigned: {seg['code']}<extra></extra>"
+            )
+        ))
+
+        fig.update_layout(
+            title=dict(
+                text="Cluster Spatial Map (Annual Income vs. Spending Score)",
+                font=dict(size=15),
+                x=0,
+                y=0.96
+            ),
+            xaxis=dict(
+                title="Annual Income (USD)",
+                range=[10000, 210000],
+                tickprefix="$",
+                gridcolor="rgba(128,128,128,0.18)",
+                zeroline=False
+            ),
+            yaxis=dict(
+                title="Spending Score (1 - 100)",
+                range=[0, 105],
+                gridcolor="rgba(128,128,128,0.18)",
+                zeroline=False
+            ),
+            legend=dict(
+                orientation="h",
+                yanchor="bottom",
+                y=1.02,
+                xanchor="left",
+                x=0,
+                font=dict(size=11)
+            ),
+            margin=dict(l=10, r=10, t=80, b=10),
+            height=430,
+            paper_bgcolor="rgba(0,0,0,0)",
+            plot_bgcolor="rgba(128,128,128,0.03)"
+        )
+
+        st.plotly_chart(fig)
+
+    with col_info:
+        st.markdown(f"""
+        <div class="detail-panel">
+            <div class="section-kicker">{seg['tag']}</div>
+            <div class="segment-heading" style="color: {seg['color']};">{seg['code']} — {seg['title']}</div>
+            <p style="font-size: 0.92rem; line-height: 1.55; margin-bottom: 0.75rem;">
+                <strong>Behavioral Profile:</strong><br>{seg['behavior']}
+            </p>
+            <p style="font-size: 0.88rem; opacity: 0.85; margin-bottom: 0;">
+                <strong>Primary Tracking Metric:</strong> {seg['kpi']}
+            </p>
+            <div class="action-box">
+                <strong>Recommended Marketing Action</strong><br>
+                {seg['strategy']}
+            </div>
+        </div>
+        """, unsafe_allow_html=True)
+
+        # Proximity breakdown
+        st.markdown("<div style='height: 0.85rem;'></div>", unsafe_allow_html=True)
+        prox_df = pd.DataFrame({
+            "Cluster": [f"Cluster {i} ({SEGMENTS[i]['title'].split('/')[0].strip()})" for i in range(5)],
+            "Distance": [round(float(d), 4) for d in distances]
+        }).sort_values("Distance")
+        st.dataframe(prox_df, hide_index=True)
+
+with tab_batch:
+    st.subheader("Batch Customer Segmentation")
+    st.write("Upload a CSV file containing `Annual Income` and `Spending Score` columns to classify multiple customers at once.")
+
+    uploaded_file = st.file_uploader("Upload CSV Dataset", type=["csv"])
+    if uploaded_file is not None:
+        batch_df = pd.read_csv(uploaded_file)
+        if {"Annual Income", "Spending Score"}.issubset(batch_df.columns):
+            clean_batch = batch_df.dropna(subset=["Annual Income", "Spending Score"]).copy()
+            scaled_batch = scaler.transform(clean_batch[["Annual Income", "Spending Score"]])
+            preds = model.predict(scaled_batch)
+            clean_batch["Cluster"] = preds
+            clean_batch["Segment_Name"] = [SEGMENTS[c]["title"] for c in preds]
+            clean_batch["Recommended_Action"] = [SEGMENTS[c]["strategy"] for c in preds]
+
+            st.dataframe(clean_batch.head(25), hide_index=True)
+            csv_out = clean_batch.to_csv(index=False).encode("utf-8")
+            st.download_button(
+                "Download Segmented CSV",
+                data=csv_out,
+                file_name="segmented_customers_output.csv",
+                mime="text/csv"
+            )
+        else:
+            st.error("CSV must contain 'Annual Income' and 'Spending Score' columns.")
+
+with tab_ref:
+    st.subheader("Trained Model Centroid Reference (K = 5)")
+    ref_rows = []
+    for i in range(5):
+        ref_rows.append({
+            "Cluster ID": f"Cluster {i}",
+            "Segment Classification": SEGMENTS[i]["title"],
+            "Profile Tag": SEGMENTS[i]["tag"],
+            "Centroid Income ($)": f"${centroids_orig[i, 0]:,.2f}",
+            "Centroid Spending Score": round(float(centroids_orig[i, 1]), 2),
+            "Primary KPI": SEGMENTS[i]["kpi"]
+        })
+    st.dataframe(pd.DataFrame(ref_rows), hide_index=True)
