@@ -2,15 +2,16 @@ import streamlit as st
 import numpy as np
 import pandas as pd
 import joblib
+import plotly.graph_objects as go
 
-# Konfigurasi Halaman (Full-width, tanpa sidebar agar tampil seperti web aplikasi penuh)
+# 1. Page Configuration (Dark Theme + Expanded Sidebar)
 st.set_page_config(
-    page_title="Segmentasi Pelanggan Ritel — K-Means Clustering",
+    page_title="Retail Customer Segmentation Engine",
     layout="wide",
-    initial_sidebar_state="collapsed"
+    initial_sidebar_state="expanded"
 )
 
-# Load Model & Scaler hasil training Google Colab
+# 2. Load Trained Model & Scaler
 @st.cache_resource
 def load_assets():
     model = joblib.load("kmeans_model.pkl")
@@ -20,652 +21,682 @@ def load_assets():
 model, scaler = load_assets()
 centroids_orig = scaler.inverse_transform(model.cluster_centers_)
 
-# Inisialisasi State Form (Default: Belum diisi / Reset, persis seperti referensi)
-if "form_active" not in st.session_state:
-    st.session_state.form_active = False
+# 3. Session State (Default: Reset / Awaiting Input)
+if "is_active" not in st.session_state:
+    st.session_state.is_active = False
 if "gender" not in st.session_state:
     st.session_state.gender = None
-if "usia" not in st.session_state:
-    st.session_state.usia = 18
-if "member" not in st.session_state:
-    st.session_state.member = "-- Pilih Status Member --"
-if "frekuensi" not in st.session_state:
-    st.session_state.frekuensi = None
+if "age" not in st.session_state:
+    st.session_state.age = 18
 if "income" not in st.session_state:
     st.session_state.income = 20000
 if "spending" not in st.session_state:
     st.session_state.spending = 1
-if "kategori" not in st.session_state:
-    st.session_state.kategori = "None (Belum Dipilih)"
 
-def activate_form():
-    st.session_state.form_active = True
+def mark_active():
+    st.session_state.is_active = True
 
-def reset_form():
-    st.session_state.form_active = False
+def reset_inputs():
+    st.session_state.is_active = False
     st.session_state.gender = None
-    st.session_state.usia = 18
-    st.session_state.member = "-- Pilih Status Member --"
-    st.session_state.frekuensi = None
+    st.session_state.age = 18
     st.session_state.income = 20000
     st.session_state.spending = 1
-    st.session_state.kategori = "None (Belum Dipilih)"
 
-# Data Profil 5 Segmen Pelanggan (Berdasarkan Centroid K-Means K=5)
-SEGMENT_DATA = {
+# 4. Cluster Definitions (Aligned with K=5 Centroids)
+CLUSTERS = {
     0: {
-        "nama": "Klaster 0 — Pelanggan Selektif",
-        "tag": "Pendapatan Tinggi · Belanja Rendah",
-        "warna": "#1d4ed8",
-        "bg_soft": "#eff6ff",
-        "ringkasan": "Memiliki kapasitas daya beli sangat tinggi (rata-rata ~$161.274/tahun), namun frekuensi dan skor belanjanya masih tergolong rendah (rata-rata 23,05).",
-        "rekomendasi": "Tawarkan paket bundling eksklusif, katalog produk edisi terbatas, serta layanan personal untuk mendorong peningkatan nilai transaksi."
+        "name": "Cluster 0 — Selective High-Earners",
+        "tag": "High Income · Low Spend",
+        "color": "#38BDF8",
+        "bg": "rgba(56, 189, 248, 0.10)",
+        "border": "rgba(56, 189, 248, 0.35)",
+        "summary": "Customers with strong annual purchasing capacity (~$161.3K avg) paired with restrained mall expenditure (23.05 avg score).",
+        "strategy": "Deploy curated luxury bundles, private catalog previews, and personalized concierge offers to unlock untapped spending power.",
+        "kpi": "Average Order Value (AOV)"
     },
     1: {
-        "nama": "Klaster 1 — Pelanggan Impulsif",
-        "tag": "Pendapatan Rendah · Belanja Tinggi",
-        "warna": "#d97706",
-        "bg_soft": "#fffbeb",
-        "ringkasan": "Pendapatan tahunan berada pada kategori rendah-menengah (rata-rata ~$59.289/tahun), tetapi sangat responsif dan aktif berbelanja (skor rata-rata 78,50).",
-        "rekomendasi": "Fokuskan kampanye Flash Sale, voucher potongan harga langsung, promo beli 1 gratis 1, dan penawaran diskon musiman."
+        "name": "Cluster 1 — Impulsive Deal-Seekers",
+        "tag": "Low Income · High Spend",
+        "color": "#FBBF24",
+        "bg": "rgba(251, 191, 36, 0.10)",
+        "border": "rgba(251, 191, 36, 0.35)",
+        "summary": "Modest annual income (~$59.3K avg) combined with high shopping frequency and strong promotional responsiveness (78.50 avg score).",
+        "strategy": "Target with time-limited flash sales, BOGO campaigns, seasonal markdowns, and app-exclusive discount vouchers.",
+        "kpi": "Campaign Conversion Rate"
     },
     2: {
-        "nama": "Klaster 2 — Pelanggan Reguler",
-        "tag": "Pendapatan Menengah · Belanja Menengah",
-        "warna": "#059669",
-        "bg_soft": "#ecfdf5",
-        "ringkasan": "Memiliki pendapatan menengah yang stabil (rata-rata ~$108.436/tahun) dengan pola pengeluaran yang seimbang dan konsisten (skor rata-rata 50,30).",
-        "rekomendasi": "Pertahankan loyalitas melalui program poin belanja rutin, promo akhir pekan, serta rekomendasi produk kebutuhan harian."
+        "name": "Cluster 2 — Balanced Core Regulars",
+        "tag": "Mid Income · Mid Spend",
+        "color": "#34D399",
+        "bg": "rgba(52, 211, 153, 0.10)",
+        "border": "rgba(52, 211, 153, 0.35)",
+        "summary": "Steady middle-tier income (~$108.4K avg) with consistent, balanced retail expenditure (50.30 avg score).",
+        "strategy": "Sustain retention through tiered loyalty points, weekend cashback incentives, and cross-category recommendations.",
+        "kpi": "Repeat Purchase Frequency"
     },
     3: {
-        "nama": "Klaster 3 — Pelanggan VIP / Loyal",
-        "tag": "Pendapatan Tinggi · Belanja Tinggi",
-        "warna": "#7c3aed",
-        "bg_soft": "#f5f3ff",
-        "ringkasan": "Segmen pelanggan paling bernilai dengan pendapatan tahunan tinggi (rata-rata ~$160.480/tahun) sekaligus tingkat belanja sangat aktif (skor rata-rata 77,79).",
-        "rekomendasi": "Prioritaskan program VIP Membership, akses awal peluncuran produk baru, hadiah loyalitas eksklusif, dan bebas biaya layanan."
+        "name": "Cluster 3 — VIP Loyalists",
+        "tag": "High Income · High Spend",
+        "color": "#A78BFA",
+        "bg": "rgba(167, 139, 250, 0.10)",
+        "border": "rgba(167, 139, 250, 0.35)",
+        "summary": "Highest-value revenue segment combining top-tier annual income (~$160.5K avg) with aggressive spending habits (77.79 avg score).",
+        "strategy": "Prioritize VIP membership tiers, early access to new collections, complimentary express perks, and dedicated loyalty rewards.",
+        "kpi": "Customer Lifetime Value (CLV)"
     },
     4: {
-        "nama": "Klaster 4 — Pelanggan Hemat",
-        "tag": "Pendapatan Rendah · Belanja Rendah",
-        "warna": "#475569",
-        "bg_soft": "#f8fafc",
-        "ringkasan": "Pendapatan tahunan tergolong rendah-menengah (rata-rata ~$59.434/tahun) dengan pola pengeluaran yang sangat berhati-hati (skor rata-rata 22,51).",
-        "rekomendasi": "Berikan voucher cashback, promo paket hemat ekonomis, dan diskon khusus untuk produk kebutuhan pokok."
+        "name": "Cluster 4 — Budget-Conscious Savers",
+        "tag": "Low Income · Low Spend",
+        "color": "#94A3B8",
+        "bg": "rgba(148, 163, 184, 0.10)",
+        "border": "rgba(148, 163, 184, 0.35)",
+        "summary": "Price-sensitive shoppers with lower annual income (~$59.4K avg) and conservative discretionary spending (22.51 avg score).",
+        "strategy": "Focus on essential value packs, entry-level bundle discounts, and low-threshold cashback promotions.",
+        "kpi": "Customer Retention Rate"
     }
 }
 
-# CSS Custom: Light Theme, Top Blue Gradient Hero, Rounded White Cards
+# 5. Sleek Dark Theme CSS
 st.markdown("""
 <style>
-/* Sembunyikan chrome bawaan Streamlit */
-#MainMenu, header, footer, [data-testid="stSidebar"], [data-testid="collapsedControl"] {
-    display: none !important;
+#MainMenu, footer {visibility: hidden;}
+
+.stApp {
+    background-color: #0B1120 !important;
+    color: #F1F5F9 !important;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
-/* Latar belakang halaman biru-abu lembut */
-.stApp {
-    background-color: #eef4fb !important;
-    color: #1e293b !important;
-    font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+section[data-testid="stSidebar"] {
+    background-color: #111827 !important;
+    border-right: 1px solid #1E293B !important;
 }
 
 .block-container {
-    padding-top: 0 !important;
-    padding-left: 2.2rem !important;
-    padding-right: 2.2rem !important;
+    padding-top: 1.75rem !important;
     padding-bottom: 2.5rem !important;
-    max-width: 1280px !important;
+    max-width: 1260px !important;
 }
 
-/* Top Hero Banner */
-.hero-banner {
-    background: linear-gradient(135deg, #0a3d7a 0%, #1565c0 55%, #1e88e5 100%);
-    color: #ffffff;
-    padding: 1.85rem 2.4rem;
-    border-radius: 0 0 18px 18px;
-    margin-bottom: 1.6rem;
-    box-shadow: 0 6px 20px rgba(13, 71, 161, 0.16);
+/* Top Hero Banner (Dark Slate + Royal Blue Gradient) */
+.hero-card {
+    background: linear-gradient(135deg, #0F172A 0%, #1E3A8A 60%, #1D4ED8 100%);
+    border: 1px solid rgba(96, 165, 250, 0.25);
+    border-radius: 16px;
+    padding: 1.65rem 2rem;
+    margin-bottom: 1.5rem;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
 }
 .hero-title {
-    font-size: 1.75rem;
+    font-size: 1.65rem;
     font-weight: 700;
+    color: #FFFFFF;
     margin: 0 0 0.35rem 0;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.02em;
 }
-.hero-subtitle {
-    font-size: 0.92rem;
-    color: #e2e8f0;
-    margin: 0;
+.hero-desc {
+    font-size: 0.9rem;
+    color: #CBD5E1;
+    margin: 0 0 0.9rem 0;
     line-height: 1.5;
 }
-.hero-highlight {
-    color: #fde047;
+.hero-accent {
+    color: #93C5FD;
     font-weight: 600;
 }
-
-/* Styling Kartu Utama (Kolom Kiri & Kanan) */
-div[data-testid="stVerticalBlockBorderWrapper"] {
-    background-color: #ffffff !important;
-    border: 1px solid #e2e8f0 !important;
-    border-radius: 16px !important;
-    padding: 1.35rem 1.5rem !important;
-    box-shadow: 0 4px 18px rgba(15, 23, 42, 0.05) !important;
+.pill-row {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+.meta-pill {
+    font-size: 0.74rem;
+    font-weight: 500;
+    color: #E2E8F0;
+    background: rgba(15, 23, 42, 0.55);
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    padding: 0.22rem 0.68rem;
+    border-radius: 999px;
 }
 
-/* Heading Bagian di Dalam Form */
-.sec-label {
-    font-size: 0.76rem;
+/* Sidebar Section Headers */
+.sb-section {
+    font-size: 0.72rem;
     font-weight: 700;
-    color: #2563eb;
-    letter-spacing: 0.05em;
+    letter-spacing: 0.08em;
     text-transform: uppercase;
-    margin-top: 0.85rem;
-    margin-bottom: 0.55rem;
+    color: #60A5FA;
+    margin-top: 1.1rem;
+    margin-bottom: 0.45rem;
     padding-bottom: 0.3rem;
-    border-bottom: 1px solid #f1f5f9;
+    border-bottom: 1px solid #1E293B;
 }
-
-.field-title {
-    font-size: 0.85rem;
-    font-weight: 600;
-    color: #334155;
-    margin-bottom: 0.25rem;
-}
-
-.slider-header {
+.sb-label-row {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 0.15rem;
+    margin-top: 0.55rem;
+    margin-bottom: 0.1rem;
 }
-.pill-val {
-    background-color: #dbeafe;
-    color: #1d4ed8;
-    font-size: 0.78rem;
+.sb-label {
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: #E2E8F0;
+}
+.sb-badge {
+    font-size: 0.76rem;
     font-weight: 700;
-    padding: 0.15rem 0.6rem;
+    color: #93C5FD;
+    background: rgba(37, 99, 235, 0.2);
+    border: 1px solid rgba(96, 165, 250, 0.3);
+    padding: 0.12rem 0.55rem;
     border-radius: 999px;
 }
-.pill-val-amber {
-    background-color: #fef3c7;
-    color: #b45309;
-    font-size: 0.78rem;
-    font-weight: 700;
-    padding: 0.15rem 0.6rem;
-    border-radius: 999px;
-}
-.scale-row {
+.sb-scale {
     display: flex;
     justify-content: space-between;
-    font-size: 0.72rem;
-    color: #64748b;
+    font-size: 0.7rem;
+    color: #64748B;
     margin-top: -0.35rem;
-    margin-bottom: 0.6rem;
+    margin-bottom: 0.55rem;
 }
 
-/* Override warna teks widget Streamlit agar kontras di tema terang */
-label, .stRadio label, .stSelectbox label, .stSlider label {
-    color: #334155 !important;
-}
-div[data-baseweb="select"] > div {
-    background-color: #f8fafc !important;
-    color: #1e293b !important;
-    border-color: #cbd5e1 !important;
-    border-radius: 8px !important;
-}
-
-/* Tombol Reset Form */
-div.stButton > button {
-    background-color: #fefce8 !important;
-    color: #854d0e !important;
-    border: 1px solid #fde047 !important;
-    border-radius: 8px !important;
-    font-size: 0.8rem !important;
-    font-weight: 600 !important;
-    padding: 0.3rem 0.75rem !important;
-}
-div.stButton > button:hover {
-    background-color: #fef08a !important;
-}
-
-/* State Kosong / Form Sebelum Diisi (Kanan) */
-.empty-state-box {
-    border: 1.5px dashed #cbd5e1;
+/* Dark Cards */
+.panel-card {
+    background-color: #111827;
+    border: 1px solid #1E293B;
     border-radius: 14px;
-    padding: 2.2rem 1.5rem;
+    padding: 1.35rem 1.45rem;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
+}
+
+/* Empty / Reset State */
+.empty-wrap {
+    background-color: #111827;
+    border: 1.5px dashed #334155;
+    border-radius: 16px;
+    padding: 2.6rem 2rem;
     text-align: center;
-    background-color: #fafcff;
-    margin-top: 0.4rem;
-}
-.wait-badge {
-    display: inline-block;
-    background-color: #fef3c7;
-    color: #92400e;
-    font-size: 0.76rem;
-    font-weight: 600;
-    padding: 0.25rem 0.85rem;
-    border-radius: 999px;
-    margin-bottom: 0.75rem;
-}
-.empty-title {
-    font-size: 1.25rem;
-    font-weight: 700;
-    color: #0f172a;
-    margin-bottom: 0.45rem;
-}
-.empty-desc {
-    font-size: 0.88rem;
-    color: #64748b;
-    line-height: 1.5;
     margin-bottom: 1.25rem;
 }
-.guide-box {
-    background-color: #eff6ff;
-    border: 1px solid #bfdbfe;
+.status-chip {
+    display: inline-block;
+    background: rgba(251, 191, 36, 0.14);
+    color: #FCD34D;
+    border: 1px solid rgba(251, 191, 36, 0.3);
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 0.24rem 0.85rem;
+    border-radius: 999px;
+    margin-bottom: 0.8rem;
+}
+.empty-heading {
+    font-size: 1.3rem;
+    font-weight: 700;
+    color: #F8FAFC;
+    margin-bottom: 0.45rem;
+}
+.empty-sub {
+    font-size: 0.88rem;
+    color: #94A3B8;
+    max-width: 540px;
+    margin: 0 auto 1.25rem auto;
+    line-height: 1.55;
+}
+.guide-card {
+    background-color: #0F172A;
+    border: 1px solid #1E293B;
     border-radius: 10px;
-    padding: 0.9rem 1rem;
+    padding: 0.95rem 1.15rem;
+    max-width: 560px;
+    margin: 0 auto;
     text-align: left;
     font-size: 0.82rem;
-    color: #1e3a8a;
-    line-height: 1.5;
+    color: #CBD5E1;
+    line-height: 1.55;
 }
 
-/* State Hasil Prediksi (Kanan saat Form Diisi) */
-.result-banner {
-    background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
-    color: #ffffff;
-    padding: 0.85rem 1.1rem;
-    border-radius: 10px;
+/* Result Header Bar */
+.res-topbar {
+    background: linear-gradient(90deg, #1E293B 0%, #0F172A 100%);
+    border: 1px solid #334155;
+    border-radius: 12px;
+    padding: 0.8rem 1.15rem;
     display: flex;
     justify-content: space-between;
     align-items: center;
     margin-bottom: 1rem;
 }
-.result-banner-title {
-    font-size: 0.78rem;
+.res-topbar-left {
+    font-size: 0.76rem;
     font-weight: 700;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.08em;
+    color: #93C5FD;
 }
-.result-banner-index {
-    background-color: rgba(255, 255, 255, 0.16);
-    padding: 0.2rem 0.65rem;
-    border-radius: 6px;
+.res-topbar-right {
     font-size: 0.78rem;
     font-weight: 600;
+    color: #E2E8F0;
+    background: #1E293B;
+    border: 1px solid #334155;
+    padding: 0.2rem 0.7rem;
+    border-radius: 6px;
 }
-.pred-card {
-    border: 1px solid #e2e8f0;
-    border-radius: 12px;
-    padding: 1rem 1.15rem;
-    margin-bottom: 0.9rem;
+
+/* Predicted Cluster Card */
+.pred-box {
+    border-radius: 14px;
+    padding: 1.25rem 1.35rem;
+    margin-bottom: 1rem;
 }
 .pred-kicker {
-    font-size: 0.74rem;
-    color: #64748b;
+    font-size: 0.73rem;
     font-weight: 600;
-    margin-bottom: 0.25rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #94A3B8;
+    margin-bottom: 0.3rem;
 }
-.pred-title-row {
+.pred-header {
     display: flex;
     align-items: center;
-    gap: 0.6rem;
+    gap: 0.65rem;
     flex-wrap: wrap;
-    margin-bottom: 0.45rem;
+    margin-bottom: 0.5rem;
 }
-.pred-main-title {
-    font-size: 1.25rem;
+.pred-name {
+    font-size: 1.3rem;
     font-weight: 700;
 }
-.conf-pill {
+.prox-pill {
     font-size: 0.74rem;
     font-weight: 600;
-    padding: 0.18rem 0.6rem;
+    padding: 0.18rem 0.65rem;
     border-radius: 999px;
-    background-color: #e0f2fe;
-    color: #0369a1;
+    background: rgba(15, 23, 42, 0.7);
+    color: #E2E8F0;
+    border: 1px solid rgba(148, 163, 184, 0.25);
 }
-.bar-row {
-    margin-top: 0.55rem;
+.pred-summary {
+    font-size: 0.85rem;
+    color: #CBD5E1;
+    line-height: 1.55;
+    margin-bottom: 0.9rem;
 }
-.bar-label {
+.dist-title {
+    font-size: 0.74rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: #94A3B8;
+    margin-bottom: 0.45rem;
+}
+.pbar-item {
+    margin-bottom: 0.55rem;
+}
+.pbar-meta {
     display: flex;
     justify-content: space-between;
-    font-size: 0.77rem;
-    color: #334155;
-    margin-bottom: 0.2rem;
+    font-size: 0.79rem;
+    color: #E2E8F0;
+    margin-bottom: 0.22rem;
 }
-.bar-track {
+.pbar-bg {
     width: 100%;
     height: 7px;
-    background-color: #e2e8f0;
+    background-color: rgba(15, 23, 42, 0.85);
     border-radius: 999px;
     overflow: hidden;
 }
-.bar-fill {
+.pbar-fill {
     height: 100%;
     border-radius: 999px;
 }
-.factor-card {
-    background-color: #f8fafc;
-    border: 1px solid #e2e8f0;
-    border-radius: 10px;
-    padding: 0.75rem 0.9rem;
-    margin-bottom: 0.55rem;
+
+/* Factor Cards (Right Column) */
+.factor-box {
+    background-color: #111827;
+    border: 1px solid #1E293B;
+    border-radius: 12px;
+    padding: 0.9rem 1.05rem;
+    margin-bottom: 0.65rem;
 }
-.factor-head {
+.factor-top {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    font-size: 0.83rem;
-    font-weight: 700;
-    color: #0f172a;
-    margin-bottom: 0.2rem;
-}
-.factor-tag {
-    font-size: 0.71rem;
-    font-weight: 600;
-    padding: 0.12rem 0.5rem;
-    border-radius: 6px;
-}
-.factor-desc {
-    font-size: 0.79rem;
-    color: #475569;
-    line-height: 1.4;
-}
-.rec-box {
-    background-color: #f0fdf4;
-    border: 1px solid #bbf7d0;
-    border-radius: 10px;
-    padding: 0.9rem 1rem;
-    margin-top: 0.75rem;
-}
-.rec-title {
-    font-size: 0.84rem;
-    font-weight: 700;
-    color: #166534;
     margin-bottom: 0.3rem;
 }
-.rec-text {
+.factor-name {
+    font-size: 0.86rem;
+    font-weight: 700;
+    color: #F8FAFC;
+}
+.factor-pill {
+    font-size: 0.71rem;
+    font-weight: 600;
+    padding: 0.15rem 0.55rem;
+    border-radius: 6px;
+}
+.factor-text {
     font-size: 0.81rem;
-    color: #15803d;
+    color: #94A3B8;
     line-height: 1.48;
-    margin: 0;
+}
+
+/* Strategy Card */
+.strategy-box {
+    background: rgba(16, 185, 129, 0.08);
+    border: 1px solid rgba(52, 211, 153, 0.3);
+    border-radius: 12px;
+    padding: 1rem 1.15rem;
+    margin-top: 0.75rem;
+}
+.strategy-title {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: #34D399;
+    margin-bottom: 0.35rem;
+}
+.strategy-body {
+    font-size: 0.82rem;
+    color: #D1FAE5;
+    line-height: 1.52;
+    margin: 0 0 0.55rem 0;
+}
+.strategy-kpi {
+    font-size: 0.75rem;
+    color: #6EE7B7;
+    font-weight: 600;
+}
+
+/* Reset Button Styling */
+div.stButton > button {
+    background-color: #1E293B !important;
+    color: #F8FAFC !important;
+    border: 1px solid #334155 !important;
+    border-radius: 8px !important;
+    font-size: 0.8rem !important;
+    font-weight: 600 !important;
+}
+div.stButton > button:hover {
+    background-color: #334155 !important;
+    border-color: #60A5FA !important;
 }
 </style>
 """, unsafe_allow_html=True)
 
-# Top Hero Banner
+# 6. Sidebar Controls
+with st.sidebar:
+    sb_c1, sb_c2 = st.columns([2.2, 1])
+    with sb_c1:
+        st.markdown("<div style='font-size:1.05rem; font-weight:700; color:#F8FAFC; padding-top:0.2rem;'>Customer Inputs</div>", unsafe_allow_html=True)
+    with sb_c2:
+        st.button("Reset", on_click=reset_inputs, use_container_width=True)
+
+    st.markdown("<div style='font-size:0.78rem; color:#94A3B8; margin-bottom:0.5rem;'>Configure customer attributes to classify segment membership.</div>", unsafe_allow_html=True)
+
+    # Section 1: Demographics
+    st.markdown("<div class='sb-section'>01 · Demographics</div>", unsafe_allow_html=True)
+    st.radio(
+        "Gender",
+        options=["Male", "Female"],
+        key="gender",
+        horizontal=True,
+        on_change=mark_active
+    )
+
+    st.markdown(f"<div class='sb-label-row'><span class='sb-label'>Age</span><span class='sb-badge'>{st.session_state.age} yrs</span></div>", unsafe_allow_html=True)
+    st.slider("Age", min_value=18, max_value=75, key="age", label_visibility="collapsed", on_change=mark_active)
+    st.markdown("<div class='sb-scale'><span>18 yrs</span><span>45 yrs</span><span>75 yrs</span></div>", unsafe_allow_html=True)
+
+    # Section 2: Model Features (USD & Spending Score)
+    st.markdown("<div class='sb-section'>02 · Financial & Spend Metrics</div>", unsafe_allow_html=True)
+
+    st.markdown(f"<div class='sb-label-row'><span class='sb-label'>Annual Income (USD)</span><span class='sb-badge'>${st.session_state.income:,}</span></div>", unsafe_allow_html=True)
+    st.slider("Annual Income", min_value=20000, max_value=200000, step=1000, key="income", label_visibility="collapsed", on_change=mark_active)
+    st.markdown("<div class='sb-scale'><span>$20,000</span><span>$110,000</span><span>$200,000</span></div>", unsafe_allow_html=True)
+
+    st.markdown(f"<div class='sb-label-row'><span class='sb-label'>Spending Score (1–100)</span><span class='sb-badge'>{st.session_state.spending} / 100</span></div>", unsafe_allow_html=True)
+    st.slider("Spending Score", min_value=1, max_value=100, step=1, key="spending", label_visibility="collapsed", on_change=mark_active)
+    st.markdown("<div class='sb-scale'><span>1 (Low)</span><span>50 (Moderate)</span><span>100 (High)</span></div>", unsafe_allow_html=True)
+
+    # Section 3: Segment Legend Note
+    st.markdown("<div class='sb-section'>03 · Segment Reference</div>", unsafe_allow_html=True)
+    with st.expander("View 5 Cluster Definitions", expanded=False):
+        st.markdown("""
+        <div style='font-size:0.78rem; color:#CBD5E1; line-height:1.55;'>
+            <b>C0 · Selective:</b> High Income (~$161K), Low Spend (~23)<br>
+            <b>C1 · Impulsive:</b> Low Income (~$59K), High Spend (~78)<br>
+            <b>C2 · Regular:</b> Mid Income (~$108K), Mid Spend (~50)<br>
+            <b>C3 · VIP Loyalist:</b> High Income (~$160K), High Spend (~78)<br>
+            <b>C4 · Budget Saver:</b> Low Income (~$59K), Low Spend (~23)
+        </div>
+        """, unsafe_allow_html=True)
+
+# 7. Main Header Banner
 st.markdown("""
-<div class="hero-banner">
-    <div class="hero-title">Kenali Profilmu, Pahami Pelangganmu</div>
-    <p class="hero-subtitle">
-        Klasifikasi otomatis segmen pelanggan ritel (<span class="hero-highlight">Selektif / Impulsif / Reguler / VIP / Hemat</span>)
-        berbasis algoritma <strong>K-Means Clustering</strong> untuk menentukan strategi promosi yang tepat sasaran.
+<div class="hero-card">
+    <div class="hero-title">Retail Customer Segmentation & Targeting Engine</div>
+    <p class="hero-desc">
+        Automated behavioral profiling across <span class="hero-accent">5 distinct retail segments</span>
+        (Selective, Impulsive, Regular, VIP Loyalist, and Budget Saver) powered by K-Means Clustering.
     </p>
+    <div class="pill-row">
+        <span class="meta-pill">Algorithm: K-Means (K = 5)</span>
+        <span class="meta-pill">Initialization: k-means++</span>
+        <span class="meta-pill">Feature Scaling: StandardScaler</span>
+        <span class="meta-pill">Currency: USD ($)</span>
+    </div>
 </div>
 """, unsafe_allow_html=True)
 
-# Layout 2 Kolom Sejajar
-col_left, col_right = st.columns([1.22, 1], gap="large")
+# 8. Main Dynamic Workspace
+if not st.session_state.is_active:
+    # STATE 1: AWAITING INPUT / RESET STATE
+    st.markdown("""
+<div class="empty-wrap">
+    <div class="status-chip">Awaiting Customer Input</div>
+    <div class="empty-heading">Form Ready / Reset State</div>
+    <p class="empty-sub">
+        All sidebar controls are currently at baseline values. Select customer demographics or adjust the
+        <strong>Annual Income ($)</strong> and <strong>Spending Score</strong> sliders on the left to generate real-time segment classification.
+    </p>
+    <div class="guide-card">
+        <strong>Quick Start Guide:</strong><br>
+        1. Select customer <em>Gender</em> and <em>Age</em> in the sidebar.<br>
+        2. Drag <em>Annual Income ($20,000 – $200,000)</em> and <em>Spending Score (1 – 100)</em>.<br>
+        3. Cluster assignment, centroid proximity, driving factors, and marketing strategy will render automatically.
+    </div>
+</div>
+""", unsafe_allow_html=True)
 
-# ==================== KOLOM KIRI: FORM INPUT ====================
-with col_left:
-    with st.container(border=True):
-        h_left, h_right = st.columns([3, 1])
-        with h_left:
-            st.markdown("<div style='font-size:1.08rem; font-weight:700; color:#0f172a;'>Form Profil & Perilaku Belanja</div>", unsafe_allow_html=True)
-            st.markdown("<div style='font-size:0.8rem; color:#64748b;'>Pilih kondisi dan geser slider sesuai profil pelanggan saat ini.</div>", unsafe_allow_html=True)
-        with h_right:
-            st.button("Reset Form", on_click=reset_form, use_container_width=True)
-
-        # 1. PROFIL & DEMOGRAFI
-        st.markdown("<div class='sec-label'>1. Profil & Demografi Pelanggan</div>", unsafe_allow_html=True)
-        p1, p2 = st.columns(2, gap="medium")
-        with p1:
-            st.markdown("<div class='field-title'>Jenis Kelamin (Gender)</div>", unsafe_allow_html=True)
-            st.radio(
-                "Gender",
-                options=["Laki-laki", "Perempuan"],
-                key="gender",
-                horizontal=True,
-                label_visibility="collapsed",
-                on_change=activate_form
-            )
-        with p2:
-            st.markdown(f"""
-            <div class="slider-header">
-                <span class="field-title">Usia (Age)</span>
-                <span class="pill-val">{st.session_state.usia} Tahun</span>
-            </div>
-            """, unsafe_allow_html=True)
-            st.slider(
-                "Usia",
-                min_value=18,
-                max_value=75,
-                key="usia",
-                label_visibility="collapsed",
-                on_change=activate_form
-            )
-            st.markdown("<div class='scale-row'><span>18 th</span><span>45 th</span><span>75 th</span></div>", unsafe_allow_html=True)
-
-        p3, p4 = st.columns(2, gap="medium")
-        with p3:
-            st.markdown("<div class='field-title'>Status Keanggotaan</div>", unsafe_allow_html=True)
-            st.selectbox(
-                "Status Member",
-                options=["-- Pilih Status Member --", "Non-Member", "Silver Member", "Gold Member", "Platinum Member"],
-                key="member",
-                label_visibility="collapsed",
-                on_change=activate_form
-            )
-        with p4:
-            st.markdown("<div class='field-title'>Frekuensi Kunjungan</div>", unsafe_allow_html=True)
-            st.radio(
-                "Frekuensi",
-                options=["Jarang", "Bulanan", "Mingguan"],
-                key="frekuensi",
-                horizontal=True,
-                label_visibility="collapsed",
-                on_change=activate_form
-            )
-
-        # 2. KEUANGAN & SKOR BELANJA
-        st.markdown("<div class='sec-label'>2. Keuangan & Skor Belanja (Fitur Model)</div>", unsafe_allow_html=True)
-        f1, f2 = st.columns(2, gap="medium")
-        with f1:
-            st.markdown(f"""
-            <div class="slider-header">
-                <span class="field-title">Annual Income ($)</span>
-                <span class="pill-val">${st.session_state.income:,}</span>
-            </div>
-            """, unsafe_allow_html=True)
-            st.slider(
-                "Annual Income",
-                min_value=20000,
-                max_value=200000,
-                step=1000,
-                key="income",
-                label_visibility="collapsed",
-                on_change=activate_form
-            )
-            st.markdown("<div class='scale-row'><span>$20.000</span><span>$110.000</span><span>$200.000</span></div>", unsafe_allow_html=True)
-
-        with f2:
-            st.markdown(f"""
-            <div class="slider-header">
-                <span class="field-title">Spending Score (1-100)</span>
-                <span class="pill-val-amber">{st.session_state.spending}/100</span>
-            </div>
-            """, unsafe_allow_html=True)
-            st.slider(
-                "Spending Score",
-                min_value=1,
-                max_value=100,
-                step=1,
-                key="spending",
-                label_visibility="collapsed",
-                on_change=activate_form
-            )
-            st.markdown("<div class='scale-row'><span>1 (Rendah)</span><span>50 (Sedang)</span><span>100 (Tinggi)</span></div>", unsafe_allow_html=True)
-
-        # 3. PREFERENSI KATEGORI BELANJA
-        st.markdown("<div class='sec-label'>3. Preferensi Kategori Belanja</div>", unsafe_allow_html=True)
-        st.radio(
-            "Preferensi Kategori",
-            options=[
-                "None (Belum Dipilih)",
-                "Kebutuhan Pokok",
-                "Fashion & Aksesoris",
-                "Elektronik & Gadget",
-                "Produk Premium",
-                "Promo & Diskon"
+    # Clean Reference Table Below Empty State
+    with st.expander("Trained Model Centroid Overview (K = 5 Segments)", expanded=True):
+        ref_df = pd.DataFrame({
+            "Cluster": [f"Cluster {i}" for i in range(5)],
+            "Segment Profile": [
+                "Selective High-Earners",
+                "Impulsive Deal-Seekers",
+                "Balanced Core Regulars",
+                "VIP Loyalists",
+                "Budget-Conscious Savers"
             ],
-            key="kategori",
-            horizontal=True,
-            label_visibility="collapsed",
-            on_change=activate_form
-        )
+            "Behavioral Tier": [
+                "High Income · Low Spend",
+                "Low Income · High Spend",
+                "Mid Income · Mid Spend",
+                "High Income · High Spend",
+                "Low Income · Low Spend"
+            ],
+            "Centroid Annual Income": [f"${c[0]:,.2f}" for c in centroids_orig],
+            "Centroid Spending Score": [round(float(c[1]), 2) for c in centroids_orig]
+        })
+        st.dataframe(ref_df, use_container_width=True, hide_index=True)
 
-        # Collapsible Catatan Penjelasan 5 Segmen (Persis seperti box Catatan di PDF Pani)
-        with st.expander("Catatan Penjelasan 5 Segmen Pelanggan (Klik untuk Buka/Tutup)", expanded=True):
-            st.markdown("""
-            <div style="font-size: 0.8rem; color: #334155; line-height: 1.55;">
-                <ul style="margin: 0; padding-left: 1.15rem;">
-                    <li><strong>Klaster 0 (Pelanggan Selektif):</strong> Pendapatan tahunan tinggi (~$161k), namun skor belanja rendah (~23).</li>
-                    <li><strong>Klaster 1 (Pelanggan Impulsif):</strong> Pendapatan tahunan rendah (~$59k), tetapi sangat aktif belanja (~78).</li>
-                    <li><strong>Klaster 2 (Pelanggan Reguler):</strong> Pendapatan menengah (~$108k) dengan skor belanja stabil (~50).</li>
-                    <li><strong>Klaster 3 (Pelanggan VIP / Loyal):</strong> Pendapatan tahunan tinggi (~$160k) dan skor belanja sangat tinggi (~78).</li>
-                    <li><strong>Klaster 4 (Pelanggan Hemat):</strong> Pendapatan tahunan rendah (~$59k) dan pengeluaran sangat hemat (~23).</li>
-                </ul>
-            </div>
-            """, unsafe_allow_html=True)
+else:
+    # STATE 2: ACTIVE PREDICTION RESULT
+    input_df = pd.DataFrame(
+        [[st.session_state.income, st.session_state.spending]],
+        columns=["Annual Income", "Spending Score"]
+    )
+    input_scaled = scaler.transform(input_df)
+    pred_cluster = int(model.predict(input_scaled)[0])
+    distances = model.transform(input_scaled)[0]
 
-# ==================== KOLOM KANAN: PANEL HASIL DINAMIS ====================
-with col_right:
-    with st.container(border=True):
-        if not st.session_state.form_active:
-            # STATE 1: FORM SEBELUM DIISI / DI-RESET
-            st.markdown("""
-            <div class="empty-state-box">
-                <div class="wait-badge">Menunggu Input Pengguna</div>
-                <div class="empty-title">Form Telah Direset</div>
-                <p class="empty-desc">
-                    Silakan pilih opsi dan geser slider sesuai profil pelanggan di sebelah kiri
-                    untuk melihat hasil analisis segmentasi secara otomatis.
-                </p>
-                <div class="guide-box">
-                    <strong>Panduan Singkat:</strong><br>
-                    Seluruh pilihan tombol saat ini kosong dan slider berada di posisi minimum.
-                    Mulai pilih salah satu opsi atau geser slider <em>Annual Income</em> dan
-                    <em>Spending Score</em> untuk menampilkan prediksi klaster otomatis.
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
+    # Inverse-distance relative affinity
+    inv_d = 1.0 / (distances + 1e-6)
+    affinities = (inv_d / inv_d.sum()) * 100
+    top3_idx = np.argsort(affinities)[::-1][:3]
 
-        else:
-            # STATE 2: FORM DIISI (PREDIKSI AKTIF)
-            input_df = pd.DataFrame(
-                [[st.session_state.income, st.session_state.spending]],
-                columns=["Annual Income", "Spending Score"]
+    c_info = CLUSTERS[pred_cluster]
+    nearest_dist = float(distances[pred_cluster])
+    top_pct = int(round(affinities[pred_cluster]))
+
+    # Result Top Bar
+    st.markdown(f"""
+<div class="res-topbar">
+    <span class="res-topbar-left">SEGMENTATION ANALYSIS RESULT</span>
+    <span class="res-topbar-right">Centroid Distance: {nearest_dist:.3f}</span>
+</div>
+""", unsafe_allow_html=True)
+
+    col_main, col_side = st.columns([1.2, 1], gap="large")
+
+    with col_main:
+        # Build flush-left HTML for Top 3 Proximity Bars (zero leading indentation!)
+        bar_items = []
+        for idx in top3_idx:
+            item = CLUSTERS[int(idx)]
+            pct = float(affinities[int(idx)])
+            bar_items.append(
+                f'<div class="pbar-item">'
+                f'<div class="pbar-meta"><span>{item["name"]}</span><strong>{pct:.0f}%</strong></div>'
+                f'<div class="pbar-bg"><div class="pbar-fill" style="width:{min(pct, 100):.1f}%; background-color:{item["color"]};"></div></div>'
+                f'</div>'
             )
-            input_scaled = scaler.transform(input_df)
-            pred_cluster = int(model.predict(input_scaled)[0])
-            distances = model.transform(input_scaled)[0]
+        bars_html = "".join(bar_items)
 
-            # Hitung tingkat kedekatan relatif (inverse distance weighting)
-            inv_d = 1.0 / (distances + 1e-6)
-            affinities = (inv_d / inv_d.sum()) * 100
-            top_indices = np.argsort(affinities)[::-1][:3]
+        st.markdown(f"""
+<div class="pred-box" style="background-color:{c_info['bg']}; border:1px solid {c_info['border']};">
+    <div class="pred-kicker">Predicted Customer Category</div>
+    <div class="pred-header">
+        <span class="pred-name" style="color:{c_info['color']};">{c_info['name']}</span>
+        <span class="prox-pill">{top_pct}% Proximity</span>
+    </div>
+    <div class="pred-summary">{c_info['summary']}</div>
+    <div class="dist-title">Top 3 Nearest Cluster Affinities</div>
+    {bars_html}
+</div>
+""", unsafe_allow_html=True)
 
-            seg = SEGMENT_DATA[pred_cluster]
-            min_dist = float(distances[pred_cluster])
-            conf_pct = int(round(affinities[pred_cluster]))
+        # Dark Plotly Spatial Map
+        fig = go.Figure()
+        for i in range(5):
+            cl = CLUSTERS[i]
+            cx, cy = centroids_orig[i, 0], centroids_orig[i, 1]
+            fig.add_trace(go.Scatter(
+                x=[cx], y=[cy], mode="markers",
+                marker=dict(size=46, color=cl["color"], opacity=0.14, line=dict(width=1, color=cl["color"])),
+                showlegend=False, hoverinfo="skip"
+            ))
+            fig.add_trace(go.Scatter(
+                x=[cx], y=[cy], mode="markers+text",
+                name=f"C{i}",
+                text=[f"C{i}"], textposition="middle center",
+                textfont=dict(color="#0B1120", size=10, family="sans-serif"),
+                marker=dict(size=20, color=cl["color"], line=dict(width=1.5, color="#FFFFFF")),
+                hovertemplate=f"<b>{cl['name']}</b><br>Centroid Income: ${cx:,.0f}<br>Centroid Spending: {cy:.1f}<extra></extra>"
+            ))
 
-            # Header Gelap Hasil
-            st.markdown(f"""
-            <div class="result-banner">
-                <span class="result-banner-title">HASIL SEGMENTASI PELANGGAN</span>
-                <span class="result-banner-index">Jarak Centroid: {min_dist:.2f}</span>
-            </div>
-            """, unsafe_allow_html=True)
+        fig.add_trace(go.Scatter(
+            x=[st.session_state.income],
+            y=[st.session_state.spending],
+            mode="markers",
+            name="Current Customer",
+            marker=dict(size=15, color="#F43F5E", symbol="diamond", line=dict(width=2, color="#FFFFFF")),
+            hovertemplate=(
+                f"<b>Queried Customer</b><br>"
+                f"Income: ${st.session_state.income:,}<br>"
+                f"Spending Score: {st.session_state.spending}/100<extra></extra>"
+            )
+        ))
 
-            # Kartu Kategori Terprediksi + Distribusi Kedekatan
-            bars_html = ""
-            for idx in top_indices:
-                s_item = SEGMENT_DATA[int(idx)]
-                pct_val = affinities[int(idx)]
-                bars_html += f"""
-                <div class="bar-row">
-                    <div class="bar-label">
-                        <span>{s_item['nama']}</span>
-                        <strong>{pct_val:.0f}%</strong>
-                    </div>
-                    <div class="bar-track">
-                        <div class="bar-fill" style="width: {min(pct_val, 100):.1f}%; background-color: {s_item['warna']};"></div>
-                    </div>
-                </div>
-                """
+        fig.update_layout(
+            title=dict(text="Spatial Position vs. 5 Cluster Centroids", font=dict(size=14, color="#F1F5F9"), x=0, y=0.96),
+            xaxis=dict(
+                title="Annual Income (USD)", range=[10000, 210000], tickprefix="$",
+                gridcolor="#1E293B", zeroline=False, color="#94A3B8"
+            ),
+            yaxis=dict(
+                title="Spending Score (1–100)", range=[0, 105],
+                gridcolor="#1E293B", zeroline=False, color="#94A3B8"
+            ),
+            legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0, font=dict(size=11, color="#CBD5E1")),
+            margin=dict(l=10, r=10, t=72, b=10),
+            height=330,
+            paper_bgcolor="#111827",
+            plot_bgcolor="#0B1120"
+        )
+        st.plotly_chart(fig, use_container_width=True)
 
-            st.markdown(f"""
-            <div class="pred-card" style="background-color: {seg['bg_soft']};">
-                <div class="pred-kicker">Kategori Segmen Terprediksi</div>
-                <div class="pred-title-row">
-                    <span class="pred-main-title" style="color: {seg['warna']};">{seg['nama']}</span>
-                    <span class="conf-pill">Kedekatan {conf_pct}%</span>
-                </div>
-                <div style="font-size: 0.81rem; color: #334155; line-height: 1.48; margin-bottom: 0.65rem;">
-                    {seg['ringkasan']}
-                </div>
-                <div style="font-size: 0.74rem; font-weight: 700; color: #475569; margin-top: 0.5rem;">
-                    Distribusi Kedekatan 3 Klaster Terdekat
-                </div>
-                {bars_html}
-            </div>
-            """, unsafe_allow_html=True)
+    with col_side:
+        st.markdown("<div style='font-size:0.92rem; font-weight:700; color:#F8FAFC; margin-bottom:0.15rem;'>Key Driving Factors</div>", unsafe_allow_html=True)
+        st.markdown("<div style='font-size:0.78rem; color:#94A3B8; margin-bottom:0.65rem;'>Behavioral indicators contributing to the assigned cluster:</div>", unsafe_allow_html=True)
 
-            # Faktor Utama yang Memengaruhi
-            inc_status = "Daya Beli Tinggi" if st.session_state.income >= 130000 else ("Daya Beli Menengah" if st.session_state.income >= 85000 else "Daya Beli Terbatas")
-            inc_badge_bg = "#dcfce7" if st.session_state.income >= 130000 else ("#e0f2fe" if st.session_state.income >= 85000 else "#f1f5f9")
-            inc_badge_fg = "#166534" if st.session_state.income >= 130000 else ("#0369a1" if st.session_state.income >= 85000 else "#475569")
+        # Income Tier Evaluation
+        if st.session_state.income >= 130000:
+            inc_tag, inc_bg, inc_fg = "High Purchasing Power", "rgba(52, 211, 153, 0.16)", "#34D399"
+        elif st.session_state.income >= 85000:
+            inc_tag, inc_bg, inc_fg = "Moderate Purchasing Power", "rgba(56, 189, 248, 0.16)", "#38BDF8"
+        else:
+            inc_tag, inc_bg, inc_fg = "Budget-Conscious Tier", "rgba(148, 163, 184, 0.16)", "#CBD5E1"
 
-            spd_status = "Belanja Sangat Aktif" if st.session_state.spending >= 65 else ("Belanja Stabil" if st.session_state.spending >= 40 else "Belanja Hemat")
-            spd_badge_bg = "#fef3c7" if st.session_state.spending >= 65 else ("#e0f2fe" if st.session_state.spending >= 40 else "#f1f5f9")
-            spd_badge_fg = "#92400e" if st.session_state.spending >= 65 else ("#0369a1" if st.session_state.spending >= 40 else "#475569")
+        # Spending Tier Evaluation
+        if st.session_state.spending >= 65:
+            spd_tag, spd_bg, spd_fg = "High Mall Engagement", "rgba(251, 191, 36, 0.16)", "#FBBF24"
+        elif st.session_state.spending >= 40:
+            spd_tag, spd_bg, spd_fg = "Balanced Expenditure", "rgba(56, 189, 248, 0.16)", "#38BDF8"
+        else:
+            spd_tag, spd_bg, spd_fg = "Conservative Spend", "rgba(148, 163, 184, 0.16)", "#CBD5E1"
 
-            st.markdown(f"""
-            <div style="font-size: 0.86rem; font-weight: 700; color: #0f172a; margin-bottom: 0.15rem;">
-                Faktor Utama yang Memengaruhi
-            </div>
-            <div style="font-size: 0.76rem; color: #64748b; margin-bottom: 0.55rem;">
-                Ringkasan indikator profil pelanggan berdasarkan data yang dimasukkan:
-            </div>
-            <div class="factor-card">
-                <div class="factor-head">
-                    <span>Pendapatan Tahunan (Annual Income)</span>
-                    <span class="factor-tag" style="background:{inc_badge_bg}; color:{inc_badge_fg};">{inc_status}</span>
-                </div>
-                <div class="factor-desc">
-                    Pendapatan sebesar <strong>${st.session_state.income:,}/tahun</strong> dibandingkan pusat klaster
-                    terpilih (${centroids_orig[pred_cluster, 0]:,.0f}/tahun).
-                </div>
-            </div>
-            <div class="factor-card">
-                <div class="factor-head">
-                    <span>Skor Belanja (Spending Score)</span>
-                    <span class="factor-tag" style="background:{spd_badge_bg}; color:{spd_badge_fg};">{spd_status}</span>
-                </div>
-                <div class="factor-desc">
-                    Skor belanja <strong>{st.session_state.spending}/100</strong> mencerminkan tingkat frekuensi dan
-                    intensitas transaksi pelanggan di pusat perbelanjaan.
-                </div>
-            </div>
-            """, unsafe_allow_html=True)
+        gender_display = st.session_state.gender if st.session_state.gender else "Not Specified"
 
-            # Rekomendasi Strategi Promosi
-            st.markdown(f"""
-            <div class="rec-box">
-                <div class="rec-title">Rekomendasi Strategi Promosi ({seg['tag']})</div>
-                <p class="rec-text">{seg['rekomendasi']}</p>
-            </div>
-            """, unsafe_allow_html=True)
+        st.markdown(f"""
+<div class="factor-box">
+    <div class="factor-top">
+        <span class="factor-name">Annual Income (${st.session_state.income:,})</span>
+        <span class="factor-pill" style="background:{inc_bg}; color:{inc_fg};">{inc_tag}</span>
+    </div>
+    <div class="factor-text">
+        Compared against Cluster {pred_cluster} centroid income of <strong>${centroids_orig[pred_cluster, 0]:,.0f}/yr</strong>.
+    </div>
+</div>
+
+<div class="factor-box">
+    <div class="factor-top">
+        <span class="factor-name">Spending Score ({st.session_state.spending} / 100)</span>
+        <span class="factor-pill" style="background:{spd_bg}; color:{spd_fg};">{spd_tag}</span>
+    </div>
+    <div class="factor-text">
+        Reflects transaction frequency and retail spend intensity relative to cluster center (<strong>{centroids_orig[pred_cluster, 1]:.1f}/100</strong>).
+    </div>
+</div>
+
+<div class="factor-box">
+    <div class="factor-top">
+        <span class="factor-name">Demographic Profile ({gender_display}, {st.session_state.age} yrs)</span>
+        <span class="factor-pill" style="background:rgba(167,139,250,0.16); color:#A78BFA;">CRM Metadata</span>
+    </div>
+    <div class="factor-text">
+        Logged for campaign personalization; K-Means Euclidean distance is computed strictly on standardized income and spending features.
+    </div>
+</div>
+
+<div class="strategy-box">
+    <div class="strategy-title">Recommended Marketing Strategy · {c_info['tag']}</div>
+    <p class="strategy-body">{c_info['strategy']}</p>
+    <div class="strategy-kpi">Primary Target KPI: {c_info['kpi']}</div>
+</div>
+""", unsafe_allow_html=True)
