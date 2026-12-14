@@ -97,10 +97,18 @@ CLUSTERS = {
     }
 }
 
-# 5. Sleek Dark Theme CSS
+# 5. Sleek Dark Theme CSS (Sticky Top Header Removed)
 st.markdown("""
 <style>
-#MainMenu, footer {visibility: hidden;}
+header[data-testid="stHeader"],
+[data-testid="stToolbar"],
+[data-testid="stDecoration"],
+#MainMenu,
+footer {
+    display: none !important;
+    visibility: hidden !important;
+    height: 0 !important;
+}
 
 .stApp {
     background-color: #0B1120 !important;
@@ -113,13 +121,17 @@ section[data-testid="stSidebar"] {
     border-right: 1px solid #1E293B !important;
 }
 
+section[data-testid="stSidebar"] > div:first-child {
+    padding-top: 1.25rem !important;
+}
+
 .block-container {
-    padding-top: 1.75rem !important;
+    padding-top: 1.5rem !important;
     padding-bottom: 2.5rem !important;
     max-width: 1260px !important;
 }
 
-/* Top Hero Banner (Dark Slate + Royal Blue Gradient) */
+/* Top Hero Banner */
 .hero-card {
     background: linear-gradient(135deg, #0F172A 0%, #1E3A8A 60%, #1D4ED8 100%);
     border: 1px solid rgba(96, 165, 250, 0.25);
@@ -167,7 +179,7 @@ section[data-testid="stSidebar"] {
     letter-spacing: 0.08em;
     text-transform: uppercase;
     color: #60A5FA;
-    margin-top: 1.1rem;
+    margin-top: 1rem;
     margin-bottom: 0.45rem;
     padding-bottom: 0.3rem;
     border-bottom: 1px solid #1E293B;
@@ -176,7 +188,7 @@ section[data-testid="stSidebar"] {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-top: 0.55rem;
+    margin-top: 0.5rem;
     margin-bottom: 0.1rem;
 }
 .sb-label {
@@ -199,16 +211,7 @@ section[data-testid="stSidebar"] {
     font-size: 0.7rem;
     color: #64748B;
     margin-top: -0.35rem;
-    margin-bottom: 0.55rem;
-}
-
-/* Dark Cards */
-.panel-card {
-    background-color: #111827;
-    border: 1px solid #1E293B;
-    border-radius: 14px;
-    padding: 1.35rem 1.45rem;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
+    margin-bottom: 0.5rem;
 }
 
 /* Empty / Reset State */
@@ -435,7 +438,7 @@ with st.sidebar:
     with sb_c2:
         st.button("Reset", on_click=reset_inputs, use_container_width=True)
 
-    st.markdown("<div style='font-size:0.78rem; color:#94A3B8; margin-bottom:0.5rem;'>Configure customer attributes to classify segment membership.</div>", unsafe_allow_html=True)
+    st.markdown("<div style='font-size:0.78rem; color:#94A3B8; margin-bottom:0.4rem;'>Configure customer attributes to classify segment membership.</div>", unsafe_allow_html=True)
 
     # Section 1: Demographics
     st.markdown("<div class='sb-section'>01 · Demographics</div>", unsafe_allow_html=True)
@@ -512,7 +515,6 @@ if not st.session_state.is_active:
 </div>
 """, unsafe_allow_html=True)
 
-    # Clean Reference Table Below Empty State
     with st.expander("Trained Model Centroid Overview (K = 5 Segments)", expanded=True):
         ref_df = pd.DataFrame({
             "Cluster": [f"Cluster {i}" for i in range(5)],
@@ -565,7 +567,6 @@ else:
     col_main, col_side = st.columns([1.2, 1], gap="large")
 
     with col_main:
-        # Build flush-left HTML for Top 3 Proximity Bars (zero leading indentation!)
         bar_items = []
         for idx in top3_idx:
             item = CLUSTERS[int(idx)]
@@ -591,14 +592,14 @@ else:
 </div>
 """, unsafe_allow_html=True)
 
-        # Dark Plotly Spatial Map
+        # Clean Dark Plotly Spatial Map (No Overlapping Legend or Modebar)
         fig = go.Figure()
         for i in range(5):
             cl = CLUSTERS[i]
             cx, cy = centroids_orig[i, 0], centroids_orig[i, 1]
             fig.add_trace(go.Scatter(
                 x=[cx], y=[cy], mode="markers",
-                marker=dict(size=46, color=cl["color"], opacity=0.14, line=dict(width=1, color=cl["color"])),
+                marker=dict(size=44, color=cl["color"], opacity=0.14, line=dict(width=1, color=cl["color"])),
                 showlegend=False, hoverinfo="skip"
             ))
             fig.add_trace(go.Scatter(
@@ -624,7 +625,14 @@ else:
         ))
 
         fig.update_layout(
-            title=dict(text="Spatial Position vs. 5 Cluster Centroids", font=dict(size=14, color="#F1F5F9"), x=0, y=0.96),
+            title=dict(
+                text="Spatial Position vs. 5 Cluster Centroids",
+                font=dict(size=14, color="#F1F5F9"),
+                x=0.02,
+                y=0.96,
+                xanchor="left",
+                yanchor="top"
+            ),
             xaxis=dict(
                 title="Annual Income (USD)", range=[10000, 210000], tickprefix="$",
                 gridcolor="#1E293B", zeroline=False, color="#94A3B8"
@@ -633,19 +641,26 @@ else:
                 title="Spending Score (1–100)", range=[0, 105],
                 gridcolor="#1E293B", zeroline=False, color="#94A3B8"
             ),
-            legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0, font=dict(size=11, color="#CBD5E1")),
-            margin=dict(l=10, r=10, t=72, b=10),
-            height=330,
+            legend=dict(
+                orientation="h",
+                yanchor="top",
+                y=-0.24,
+                xanchor="center",
+                x=0.5,
+                bgcolor="rgba(0,0,0,0)",
+                font=dict(size=11, color="#CBD5E1")
+            ),
+            margin=dict(l=15, r=15, t=42, b=75),
+            height=365,
             paper_bgcolor="#111827",
             plot_bgcolor="#0B1120"
         )
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
 
     with col_side:
         st.markdown("<div style='font-size:0.92rem; font-weight:700; color:#F8FAFC; margin-bottom:0.15rem;'>Key Driving Factors</div>", unsafe_allow_html=True)
         st.markdown("<div style='font-size:0.78rem; color:#94A3B8; margin-bottom:0.65rem;'>Behavioral indicators contributing to the assigned cluster:</div>", unsafe_allow_html=True)
 
-        # Income Tier Evaluation
         if st.session_state.income >= 130000:
             inc_tag, inc_bg, inc_fg = "High Purchasing Power", "rgba(52, 211, 153, 0.16)", "#34D399"
         elif st.session_state.income >= 85000:
@@ -653,7 +668,6 @@ else:
         else:
             inc_tag, inc_bg, inc_fg = "Budget-Conscious Tier", "rgba(148, 163, 184, 0.16)", "#CBD5E1"
 
-        # Spending Tier Evaluation
         if st.session_state.spending >= 65:
             spd_tag, spd_bg, spd_fg = "High Mall Engagement", "rgba(251, 191, 36, 0.16)", "#FBBF24"
         elif st.session_state.spending >= 40:
